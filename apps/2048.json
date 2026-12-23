@@ -1,0 +1,9 @@
+{
+  "title": "2048",
+  "description": "Slide and join tiles; your game is kept",
+  "version": "1.0.0",
+  "requires": [
+    "buttons",
+    "psram"
+  ]
+}

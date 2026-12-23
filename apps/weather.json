@@ -1,0 +1,9 @@
+{
+  "title": "Weather",
+  "description": "Now and five days, for a place you enter",
+  "version": "1.0.0",
+  "requires": [
+    "buttons",
+    "psram"
+  ]
+}

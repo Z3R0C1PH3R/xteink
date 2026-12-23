@@ -1,0 +1,10 @@
+{
+  "title": "Today",
+  "description": "Time, weather and month on one screen",
+  "home": true,
+  "version": "1.0.0",
+  "requires": [
+    "buttons",
+    "psram"
+  ]
+}
