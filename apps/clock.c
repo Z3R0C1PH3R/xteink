@@ -1,65 +1,66 @@
-/* Clock: large local time, date and battery. Confirm refreshes the reading. */
+/* Clock: the time as large as the screen allows. Apps get no timer, so it shows
+   the moment it was drawn, and says so; any direction key reads it again. */
 #include "ui.h"
-
-static int W, H, HINT;
-static dsn_clock_t CLK;
-static int HAVE_CLK;
+#include "assets/font_clock.h"
 
 static void draw(void) {
-  char date[48], batt[24], time[16];
-  int dw, tw, x, y, body;
-
-  dsn_clear();
-  ui_format_battery(batt);
-  ui_bar(W, "Clock", batt);
-
-  body = dsn_line_height(DSN_FONT_BODY);
-  y = 8 + ui_bar_height() + 24;
-
-  if (!HAVE_CLK) {
-    ui_text(UI_GUTTER, y, W - 2 * UI_GUTTER, DSN_FONT_BODY, DSN_ALIGN_CENTER, 0, "Clock is not set");
-    ui_hint_line(W, H, HINT, "Set the clock in Settings, then Confirm.");
-  } else {
-    dw = W / 8;
-    if (dw > 56) dw = 56;
-    if (dw < 28) dw = 28;
-    tw = ui_big_time_width(dw, CLK.hour);
-    x = (W - tw) / 2;
-    ui_big_time(x, y, dw, CLK.hour, CLK.minute);
-
-    ui_format_time(time, &CLK, 1);
-    ui_text(UI_GUTTER, y + 2 * dw + 20, W - 2 * UI_GUTTER, DSN_FONT_TITLE, DSN_ALIGN_CENTER, 0, time);
-
-    ui_format_date(date, &CLK);
-    ui_text(UI_GUTTER, y + 2 * dw + 20 + dsn_line_height(DSN_FONT_TITLE) + 12,
-            W - 2 * UI_GUTTER, DSN_FONT_BODY, DSN_ALIGN_CENTER, 0, date);
-
-    {
-      char *p = date;
-      p = ui_puts(p, "Seconds ");
-      p = ui_put2(p, CLK.second);
-      *p = 0;
-      ui_text(UI_GUTTER, y + 2 * dw + 20 + dsn_line_height(DSN_FONT_TITLE) + 12 + body + 8,
-              W - 2 * UI_GUTTER, DSN_FONT_SMALL, DSN_ALIGN_CENTER, 0, date);
-    }
-    ui_hint_line(W, H, HINT, "Confirm refreshes. Back leaves.");
+  dsn_clock_t c;
+  int set = ui_now(&c), mid = cv_w / 2, bottom, digits = font_clock.cap;
+  char t[40], *p;
+  ui_begin();
+  mid = cv_w / 2;
+  bottom = cv_h - ui_foot();
+  if (!set) {
+    cv_text(HEAD, mid, bottom / 2 - 10, CV_CENTER, 1, "The clock isn't set");
+    cv_text_fit(BODY, mid, bottom / 2 + 30, cv_w - 2 * GUTTER, CV_CENTER, 1, "Set the time in Settings first");
+    return;
   }
-  dsn_button_hints("Back\nRefresh\n\n", 14);
-  dsn_refresh();
+  cv_text(BOLD, GUTTER, 40, CV_LEFT, 1, c.hour < 12 ? "AM" : "PM");
+  ui_battery(cv_w - GUTTER, 40);
+  if (cv_w < cv_h) {
+    /* Hours over minutes. */
+    int gap = 44, date = 96, y = 60 + (bottom - 60 - 2 * digits - gap - date) / 2;
+    ui_put2(t, c.hour % 12 ? c.hour % 12 : 12);
+    cv_text(&font_clock, mid, y + digits, CV_CENTER, 1, t);
+    ui_put2(t, c.minute);
+    cv_text(&font_clock, mid, y + 2 * digits + gap, CV_CENTER, 1, t);
+    y += 2 * digits + gap + 58;
+    cv_text(HEAD, mid, y, CV_CENTER, 1, UI_DAYS[c.weekday]);
+    p = ui_put_date(t, c.month, c.day);
+    *p++ = ' ';
+    ui_putn(p, c.year);
+    cv_text(BODY, mid, y + 38, CV_CENTER, 1, t);
+  } else {
+    int y = 50 + (bottom - 50 - digits - 62) / 2;
+    ui_put_time(t, c.hour, c.minute, 0);
+    cv_text(&font_clock, mid, y + digits, CV_CENTER, 1, t);
+    p = ui_puts(t, UI_DAYS[c.weekday]);
+    p = ui_puts(p, ", ");
+    p = ui_put_date(p, c.month, c.day);
+    *p++ = ' ';
+    ui_putn(p, c.year);
+    cv_text(HEAD, mid, y + digits + 62, CV_CENTER, 1, t);
+  }
+}
+
+static void show(void) {
+  static const ui_keys keys = {"Back", "Menu", "", "Update", "Update"};
+  draw();
+  ui_show(&keys);
 }
 
 int main(void) {
-  W = dsn_screen_width();
-  H = dsn_screen_height();
-  HINT = ui_hint_height();
-  HAVE_CLK = ui_read_clock(&CLK);
-  draw();
+  ui_load_turn();
+  show();
   for (;;) {
     int e = dsn_wait_event(), t = DSN_EV_TYPE(e);
     if (t == DSN_EV_BACK) return 0;
-    if (t == DSN_EV_CONFIRM || t == DSN_EV_TAP) {
-      HAVE_CLK = ui_read_clock(&CLK);
-      draw();
+    if (t == DSN_EV_CONFIRM) {
+      const char *items[] = {"Update the time", ui_turn_label()};
+      if (ui_menu("Clock", items, 2) == 1) ui_apply_turn();
+    } else if (!ui_step(e)) {
+      continue;
     }
+    show();
   }
 }

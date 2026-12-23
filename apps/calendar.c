@@ -1,142 +1,101 @@
-/* Calendar: month grid. Prev/Next change month, Confirm jumps to today. */
+/* Calendar: a month at a time, with today beside it. */
 #include "ui.h"
+#include "assets/font_temp.h"
 
-static int W, H, HINT;
-static dsn_clock_t TODAY;
-static int HAVE_TODAY;
-static int year, month, sel_day;
+static int year, month;
 
-static void clamp_sel(void) {
-  int dim = ui_month_days(year, month);
-  if (sel_day < 1) sel_day = 1;
-  if (sel_day > dim) sel_day = dim;
-}
-
-static void go_month(int delta) {
-  month += delta;
-  while (month < 1) {
-    month += 12;
-    year--;
-  }
-  while (month > 12) {
-    month -= 12;
-    year++;
-  }
-  clamp_sel();
+/* "Week 52, day 357 of 365" over a bar of the year so far. */
+static void draw_year(int x, int base, int w, const dsn_clock_t *c) {
+  int day = ui_year_day(c->year, c->month, c->day), all = ui_leap(c->year) ? 366 : 365;
+  char t[48], *p = ui_puts(t, "Week ");
+  p = ui_putn(p, ui_iso_week(c->year, c->month, c->day));
+  p = ui_puts(p, ", day ");
+  p = ui_putn(p, day);
+  p = ui_puts(p, " of ");
+  ui_putn(p, all);
+  cv_text_fit(SMALL, x, base, w, CV_LEFT, 1, t);
+  cv_ring(x, base + 14, w, 12, 6, 2, CV_BLACK);
+  cv_round(x, base + 14, w * day / all < 12 ? 12 : w * day / all, 12, 6, CV_BLACK);
 }
 
 static void draw(void) {
-  char title[32], detail[24], foot[48];
-  int bh = ui_bar_height();
-  int top = 8 + bh + 12;
-  int small = dsn_line_height(DSN_FONT_SMALL);
-  int body = dsn_line_height(DSN_FONT_BODY);
-  int grid_top, cell_w, cell_h, rows = 6;
-  int first, dim, i;
-  char *p;
-
-  dsn_clear();
-  p = title;
-  p = ui_puts(p, ui_month_long(month));
-  *p++ = ' ';
-  p = ui_putn(p, year);
-  *p = 0;
-  ui_format_battery(detail);
-  ui_bar(W, title, detail);
-
-  cell_w = (W - 2 * UI_GUTTER) / 7;
-  grid_top = top + small + 8;
-  cell_h = body + 10;
-  if (grid_top + rows * cell_h > H - HINT - small - 28)
-    cell_h = (H - HINT - small - 28 - grid_top) / rows;
-  if (cell_h < body) cell_h = body;
-
-  for (i = 0; i < 7; i++) {
-    ui_text(UI_GUTTER + i * cell_w, top, cell_w, DSN_FONT_SMALL, DSN_ALIGN_CENTER, DSN_TEXT_BOLD, ui_wday_short(i));
+  dsn_clock_t c;
+  int set = ui_now(&c), today = set && c.year == year && c.month == month ? c.day : 0;
+  int bottom, w;
+  char t[40], *p;
+  ui_begin();
+  bottom = cv_h - ui_foot() - 8;
+  w = cv_w - 2 * GUTTER;
+  if (cv_w < cv_h) {
+    int foot = set ? 126 : 0;
+    cv_text(HEAD, GUTTER, 52, CV_LEFT, 1, UI_MONTHS[month - 1]);
+    ui_putn(t, year);
+    cv_text(HEAD, cv_w - GUTTER, 52, CV_RIGHT, 1, t);
+    ui_month(GUTTER, 88, w, bottom - foot - 88 - 12, year, month, today, 1);
+    if (set) {
+      int y = bottom - foot;
+      cv_fill(GUTTER, y, w, 2, CV_BLACK);
+      p = ui_puts(t, UI_DAYS[c.weekday]);
+      p = ui_puts(p, ", ");
+      ui_put_date(p, c.month, c.day);
+      cv_text(BOLD, GUTTER, y + 40, CV_LEFT, 1, t);
+      draw_year(GUTTER, y + 76, w, &c);
+    }
+  } else {
+    int side = 236, x = GUTTER + side + 32;
+    if (set) {
+      cv_text(BOLD, GUTTER, 54, CV_LEFT, 1, UI_DAYS[c.weekday]);
+      ui_putn(t, c.day);
+      cv_text(&font_temp, GUTTER - 6, 176, CV_LEFT, 1, t);
+      cv_text(HEAD, GUTTER, 238, CV_LEFT, 1, UI_MONTHS[c.month - 1]);
+      ui_putn(t, c.year);
+      cv_text(BODY, GUTTER, 274, CV_LEFT, 1, t);
+      draw_year(GUTTER, bottom - 34, side, &c);
+    } else {
+      cv_text(BOLD, GUTTER, 54, CV_LEFT, 1, "Clock not set");
+    }
+    cv_fill(x - 16, 24, 1, bottom - 24, CV_BLACK);
+    p = ui_puts(t, UI_MONTHS[month - 1]);
+    *p++ = ' ';
+    ui_putn(p, year);
+    cv_text(HEAD, x + 14, 54, CV_LEFT, 1, t);
+    ui_month(x, 84, cv_w - x - GUTTER, bottom - 84, year, month, today, 1);
   }
+}
 
-  first = ui_weekday(year, month, 1);
-  dim = ui_month_days(year, month);
-  for (i = 0; i < dim; i++) {
-    int day = i + 1;
-    int slot = first + i;
-    int col = slot % 7, row = slot / 7;
-    int x = UI_GUTTER + col * cell_w;
-    int y = grid_top + row * cell_h;
-    char num[4], *np = num;
-    int today = HAVE_TODAY && year == TODAY.year && month == TODAY.month && day == TODAY.day;
-    np = ui_putn(np, day);
-    *np = 0;
-    if (day == sel_day) dsn_fill_round(x + 2, y, cell_w - 4, cell_h - 2, DSN_LIGHT_GRAY, 6, DSN_CORNERS_ALL);
-    if (today) dsn_stroke(x + 2, y, cell_w - 4, cell_h - 2, DSN_BLACK, 2, 6, DSN_CORNERS_ALL);
-    ui_text(x, y + (cell_h - body) / 2, cell_w, DSN_FONT_BODY, DSN_ALIGN_CENTER, today ? DSN_TEXT_BOLD : 0, num);
-  }
+static void show(void) {
+  static const ui_keys keys = {"Back", "Menu", "Earlier", "Later", "Month"};
+  draw();
+  ui_show(&keys);
+}
 
-  p = foot;
-  p = ui_puts(p, ui_wday_long(ui_weekday(year, month, sel_day)));
-  p = ui_puts(p, "  ");
-  p = ui_putn(p, sel_day);
-  *p++ = ' ';
-  p = ui_puts(p, ui_month_short(month));
-  *p = 0;
-  ui_hint_line(W, H, HINT, "Prev/Next month. Confirm today. Back leaves.");
-  ui_text(UI_GUTTER, H - HINT - small - body - 16, W - 2 * UI_GUTTER, DSN_FONT_BODY, DSN_ALIGN_LEFT, 0, foot);
-  dsn_button_hints("Back\nToday\nPrev\nNext", 20);
-  dsn_refresh();
+static void go_today(void) {
+  dsn_clock_t c;
+  if (ui_now(&c)) year = c.year, month = c.month;
+  else year = 2026, month = 1;
 }
 
 int main(void) {
-  W = dsn_screen_width();
-  H = dsn_screen_height();
-  HINT = ui_hint_height();
-  HAVE_TODAY = ui_read_clock(&TODAY);
-  if (HAVE_TODAY) {
-    year = TODAY.year;
-    month = TODAY.month;
-    sel_day = TODAY.day;
-  } else {
-    year = 2026;
-    month = 12;
-    sel_day = 1;
-  }
-  draw();
+  ui_load_turn();
+  go_today();
+  show();
   for (;;) {
-    int e = dsn_wait_event(), t = DSN_EV_TYPE(e);
+    int e = dsn_wait_event(), t = DSN_EV_TYPE(e), step = ui_step(e);
     if (t == DSN_EV_BACK) return 0;
-    if (t == DSN_EV_PREV) {
-      go_month(-1);
-    } else if (t == DSN_EV_NEXT) {
-      go_month(1);
-    } else if (t == DSN_EV_CONFIRM) {
-      HAVE_TODAY = ui_read_clock(&TODAY);
-      if (HAVE_TODAY) {
-        year = TODAY.year;
-        month = TODAY.month;
-        sel_day = TODAY.day;
-      }
-    } else if (t == DSN_EV_TAP) {
-      int x = DSN_EV_X(e) - UI_GUTTER;
-      int y = DSN_EV_Y(e);
-      int bh = ui_bar_height();
-      int small = dsn_line_height(DSN_FONT_SMALL);
-      int body = dsn_line_height(DSN_FONT_BODY);
-      int top = 8 + bh + 12;
-      int grid_top = top + small + 8;
-      int cell_w = (W - 2 * UI_GUTTER) / 7;
-      int cell_h = body + 10;
-      int first = ui_weekday(year, month, 1);
-      int dim = ui_month_days(year, month);
-      if (x >= 0 && y >= grid_top) {
-        int col = x / cell_w, row = (y - grid_top) / cell_h;
-        int day = row * 7 + col - first + 1;
-        if (col >= 0 && col < 7 && day >= 1 && day <= dim) sel_day = day;
-        else continue;
-      } else {
-        continue;
-      }
+    if (t == DSN_EV_CONFIRM) {
+      const char *items[] = {"Go to today", "A year earlier", "A year later", ui_turn_label()};
+      int pick = ui_menu("Calendar", items, 4);
+      if (pick == 0) go_today();
+      else if (pick == 1 && year > 1970) year--;
+      else if (pick == 2 && year < 2199) year++;
+      else if (pick == 3) ui_apply_turn();
+    } else if (step) {
+      int m = year * 12 + month - 1 + step;
+      if (m < 1970 * 12 || m >= 2200 * 12) continue;
+      year = m / 12, month = m % 12 + 1;
     } else {
       continue;
     }
-    draw();
+    show();
   }
 }
