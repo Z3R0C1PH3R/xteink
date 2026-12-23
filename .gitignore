@@ -1,0 +1,5 @@
+build/
+dessen/
+freeink-sdk/
+*.elf
+.DS_Store
