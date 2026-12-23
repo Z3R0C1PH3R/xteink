@@ -1,4 +1,9 @@
 {
   "title": "Clock",
-  "description": "Large time, date and battery"
+  "description": "Large time, date and battery",
+  "version": "1.0.0",
+  "requires": [
+    "buttons",
+    "psram"
+  ]
 }

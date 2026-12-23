@@ -1,4 +1,9 @@
 {
   "title": "Calendar",
-  "description": "A month at a time, with today marked"
+  "description": "A month at a time, with today marked",
+  "version": "1.0.0",
+  "requires": [
+    "buttons",
+    "psram"
+  ]
 }

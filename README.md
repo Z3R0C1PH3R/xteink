@@ -2,6 +2,10 @@
 
 Clock, calendar, weather, a Today screen with all three, and 2048, for an Xteink X4C running CrossPoint with dessen enabled. They work in portrait and landscape.
 
+![The five apps in portrait](docs/portrait.png)
+
+![The apps in landscape](docs/landscape.png)
+
 These are sandboxed RISC-V apps. Copy each plugin folder onto the SD card; the firmware does not need a rebuild.
 
 ## Apps
@@ -32,13 +36,15 @@ To change it later, open the menu and choose **Change place**. Weather and Today
 
 ### Limits
 
+- They need a reader with PSRAM and keys. They were made for and tried on an X4C. The original X3 and X4 don't have enough memory, and the apps don't respond to touch.
+- They need CrossPoint built with dessen, which is [still in review](https://github.com/crosspoint-reader/crosspoint-reader/pull/4559), so regular CrossPoint releases can't run them yet.
 - The clock does not tick. Dessen gives apps no timer, so the time is the moment the screen was drawn; press a direction key to read it again.
 - In 2048, left and right need a dessen build that tells the front keys from the side keys. On an older build, all four slide up and down.
 
 ## Install on the X4C
 
 1. Turn on **Settings → Connectivity → Plugins**.
-2. Open **File Transfer → USB Drive** and copy the folders in `build/sd/plugins/` into `/plugins/` on the card.
+2. Open **File Transfer → USB Drive** and copy the `plugins` folder from the [latest release's ZIP](https://github.com/Z3R0C1PH3R/xteink/releases/latest) to the top of the card, merging it with any `plugins` folder already there.
 3. Open **Home → Plugins**.
 
 To use Today as the home screen, choose it under **Settings → Display → Home Launcher**. Holding Back for a second always leaves an app.
